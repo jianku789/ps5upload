@@ -1,0 +1,136 @@
+# Dependabot configuration — version + security update PRs.
+#
+# Paths reflect the CURRENT repo layout (the dependency graph briefly
+# carried stale `desktop/src-tauri` / `core/` paths after an earlier
+# reorg; these are the real manifests):
+#   - client/src-tauri/Cargo.toml   (Tauri desktop/mobile shell)
+#   - engine/Cargo.toml             (Rust engine workspace)
+#   - client/package.json           (React frontend)
+#   - .github/workflows/*           (GitHub Actions)
+#   - engine/Dockerfile*            (Docker base images)
+#   - engine/crates/ps5upload-hub/Dockerfile (same Rust base image, kept in step)
+#
+# Updates are grouped per-ecosystem to keep PR volume sane; each PR is
+# gated by the same `PR gate` CI check and code-owner review as any other.
+#
+# At night, so they don't take a release's machines. Not rebased by themselves: every merge to main
+# rebuilt every open update (seven, on 2026-12-25). `@dependabot rebase` in one brings it up to date.
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/client/src-tauri"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "00:30"
+      timezone: "America/Los_Angeles"
+    rebase-strategy: "disabled"
+    # A new release waits a few days before it is proposed: most hijacked packages are
+    # pulled within hours of publication. Security updates are not delayed.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    # The Tauri crates and the @tauri-apps npm packages move together (same minor).
+    # jni stays on the version Tauri's Android side uses: our code is handed its objects.
+    # reqwest 0.13 checks certificates through the system, which on Android needs a Java part set
+    # up first; the app's own updates go through it, so it moves only with an Android test.
+    ignore:
+      - dependency-name: "jni"
+        versions: [">=0.22.0"]
+      - dependency-name: "reqwest"
+        versions: [">=0.13.0"]
+    groups:
+      tauri-shell:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "cargo"
+    directory: "/engine"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "00:30"
+      timezone: "America/Los_Angeles"
+    rebase-strategy: "disabled"
+    # A new release waits a few days before it is proposed: most hijacked packages are
+    # pulled within hours of publication. Security updates are not delayed.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    ignore:
+      # 3.6 moves TLS from ring to aws-lc-rs: cmake on every platform, and two providers in one
+      # binary leave rustls without a default.
+      - dependency-name: "ureq"
+        versions: [">=3.6.0"]
+      # 1.27.0 does not compile with MSVC ("C atomics require C11 or later").
+      - dependency-name: "libdeflate*"
+        versions: ["1.27.0"]
+    groups:
+      engine:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/client"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "00:30"
+      timezone: "America/Los_Angeles"
+    rebase-strategy: "disabled"
+    # A new release waits a few days before it is proposed: most hijacked packages are
+    # pulled within hours of publication. Security updates are not delayed.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    # The @tauri-apps packages and the Tauri crates move together (same minor).
+    # TypeScript 7 waits for typescript-eslint, which takes TypeScript below 6.1 only.
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
+      # 2.0 came with 20 releases in five days and 16 times the size; we only take screenshots with it.
+      - dependency-name: "html-to-image"
+        versions: [">=2.0.0"]
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "00:30"
+      timezone: "America/Los_Angeles"
+    rebase-strategy: "disabled"
+    # A new release waits a few days before it is proposed: most hijacked packages are
+    # pulled within hours of publication. Security updates are not delayed.
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    # One group, so the engine and hub images move to a new Rust together; the Play build image
+    # (pinned by digest) gets its digest kept current the same way.
+    directories: ["/engine", "/engine/crates/ps5upload-hub", "/apps/play/docker"]
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "00:30"
+      timezone: "America/Los_Angeles"
+    rebase-strategy: "disabled"
+    # A new release waits a few days before it is proposed: most hijacked packages are
+    # pulled within hours of publication. Security updates are not delayed.
+    cooldown:
+      default-days: 3
+    # The Play build image stays on an Ubuntu LTS: only its digest is kept current here (#1105);
+    # moving to the next LTS is done by hand.
+    ignore:
+      - dependency-name: "ubuntu"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      docker-engine:
+        patterns: ["*"]

@@ -1,0 +1,109 @@
+name: Install, upload or Convert problem
+description: A game, update or add-on won't upload, install, convert or launch
+labels: ["bug", "install"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        🔒 **A security problem?** Please don't post it here, issues are public. [Report it privately](https://github.com/phantomptr/ps5upload/security/advisories/new) instead.
+
+        We can only look into reports that have **the bug report zip, a screenshot, or log lines**, plus your **PS5Upload version**. A report without them is **closed automatically** with a note on what to add, and **reopens by itself** once you add any of them in a comment: nobody has judged the bug yet. Make the zip right after it failed. Please don't attach game files or links to them.
+
+        **How to get the bug report zip** (it has the logs and your setup, and nothing private: no keys or passwords):
+        1. Open PS5Upload on the computer or phone where the problem happened, right after it happened.
+        2. Open **Bug Report** (in the sidebar; on a phone, **More › Bug report**) and press **Create report**. On a phone the zip goes to the Downloads folder (iPhone: Files › On My iPhone › PS5Upload).
+        3. Drag the zip into the **Bug report zip or screenshots** box below.
+
+        If the app won't open, or the problem is on the PS5's own screen, attach a screenshot or a phone photo that shows the error instead (Windows `Win+Shift+S`, macOS `Shift+Cmd+4`).
+  - type: dropdown
+    id: task
+    attributes:
+      label: What were you doing?
+      options:
+        - Uploading a game folder
+        - Installing a .pkg (game, update or add-on)
+        - Converting (to .exfat, .ffpkg, .ffpfs, a PS4 package, ...)
+        - Saving a conversion to the PS5 or to a server
+        - Launching a game after it installed
+        - Backporting
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The error message or code exactly as shown (e.g. 0x80B2116F), and where it stopped (percent, step).
+    validations:
+      required: true
+  - type: textarea
+    id: report-zip
+    attributes:
+      label: Bug report zip or screenshots
+      description: "Required: an issue without the zip, log lines or a screenshot is closed automatically until you add one, and then reopens by itself. Drag the zip from the app's Bug Report page here (the app can't attach it for you). Can't make the zip? Drop screenshots or a phone photo of the error, and the file from Activity & Logs › Logs › Download."
+      placeholder: "Drag the zip or the screenshots here"
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Which game, update or add-on?
+      placeholder: "Title and title ID if you know it, e.g. PPSA01234, and its size"
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where the files came from
+      options:
+        - This computer
+        - A USB drive
+        - A network share or NAS (SMB, NFS, FTP, ...)
+        - A link (URL)
+        - Already on the PS5
+  - type: dropdown
+    id: destination
+    attributes:
+      label: Where it went on the PS5
+      options:
+        - Internal drive
+        - M.2 drive
+        - USB extended storage
+        - USB drive
+        - Not sure
+  - type: input
+    id: version
+    attributes:
+      label: PS5Upload version
+      placeholder: "e.g. 13.0.4 (Help › About)"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: The app runs on
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Android
+        - iOS / iPadOS
+        - Browser (web UI or Docker engine)
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: PS5 model
+      options:
+        - PS5 (original / "phat")
+        - PS5 Slim
+        - PS5 Pro
+  - type: input
+    id: firmware
+    attributes:
+      label: PS5 firmware
+      placeholder: "e.g. 13.60"
+  - type: textarea
+    id: payloads
+    attributes:
+      label: Other payloads running on the PS5
+      description: kstuff, etaHEN, ShadowMount+, Payload Manager, ... with versions if you know them.
