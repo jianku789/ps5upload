@@ -39,6 +39,7 @@ typedef struct {
     char ssh_key[RFS_KEY_MAX];  /* SFTP: a private key's text for public-key sign-in; "" = none */
     char user_agent[SMBD_USER_AGENT_MAX + 1]; /* WebDAV(S): custom header value; "" = default "ps5upload" */
     int timeout_s;              /* per network step; 0 = 10 */
+    int dav_conns;              /* WebDAV downloads: concurrent ranged GETs; 0 = default 4 */
     /* Set by anyone to make the connection's waits end early (a job's cancel); may be NULL. */
     const volatile int *cancel;
 } rconn_t;

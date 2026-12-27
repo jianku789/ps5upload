@@ -21,6 +21,7 @@
 #include "lease_runtime.h"
 #include "leases.h"
 #include "library_manifest.h"
+#include "webui_settings.h"
 
 /* A request that talks to a server waits this long for the daemon (its own SMB timeout is 8 s). */
 #define SMB_WAIT_MS 12000
@@ -579,6 +580,21 @@ void webui_smb_set_read_ahead(int on) { __atomic_store_n(&g_read_ahead, on ? 1 :
 
 int webui_smb_read_ahead(void) { return __atomic_load_n(&g_read_ahead, __ATOMIC_RELAXED); }
 
+/* Concurrent ranged GETs for WebDAV downloads. Set at start and on every change; each copy takes
+ * a snapshot for its request. */
+static volatile int g_webdav_conns = WEBUI_SETTINGS_WEBDAV_CONNS_DEFAULT;
+
+void webui_smb_set_webdav_conns(int n) {
+    __atomic_store_n(&g_webdav_conns,
+                     webui_settings_webdav_conns_ok(n) ? n : WEBUI_SETTINGS_WEBDAV_CONNS_DEFAULT,
+                     __ATOMIC_RELAXED);
+}
+
+int webui_smb_webdav_conns(void) {
+    int n = __atomic_load_n(&g_webdav_conns, __ATOMIC_RELAXED);
+    return webui_settings_webdav_conns_ok(n) ? n : WEBUI_SETTINGS_WEBDAV_CONNS_DEFAULT;
+}
+
 /* The helper's own policy for a console path: what its file routes may read / write. */
 static int local_allowed(const char *p, int write) {
     const ava1_data_cfg_t *cfg = ava1_data_cfg();
@@ -639,7 +655,7 @@ void webui_smb_copy(const char *b, size_t n, uint8_t *out, int fd) {
     smb_share_t *s = calloc(1, sizeof *s);
     char *src = malloc(SMBP_PATH_MAX + 32), *dst = malloc(SMBP_PATH_MAX + 32), *rel = malloc(SMBP_PATH_MAX);
     sj_buf_t req;
-    int overwrite = 0, down, read_ahead;
+    int overwrite = 0, down, read_ahead, dav_conns;
     char skey[LEASE_KEY_MAX], lkey[LEASE_KEY_MAX], label[LEASE_LABEL_MAX];
     (void)out;
     if (!s || !src || !dst || !rel) {
@@ -688,8 +704,15 @@ void webui_smb_copy(const char *b, size_t n, uint8_t *out, int fd) {
      * exactly as before 13.0.9 (no key: the daemon copies one read at a time). */
     read_ahead = down && webui_smb_read_ahead();
     if (read_ahead) sj_raw(&req, ",\"read_ahead\":true");
-    fprintf(stderr, "[smb] copy %s %s %s %s%s\n", down ? "from" : "to", smb_share_is_smb(s) ? "smb" : s->proto, s->host, s->share,
-            read_ahead ? " (read-ahead on)" : "");
+    /* Sent for every download so the daemon has one request shape; it only affects WebDAV with
+     * read-ahead on. Other protocols ignore it. */
+    dav_conns = down ? webui_smb_webdav_conns() : WEBUI_SETTINGS_WEBDAV_CONNS_DEFAULT;
+    if (down) sj_fmt(&req, ",\"dav_conns\":%d", dav_conns);
+    if (down)
+        fprintf(stderr, "[smb] copy from %s %s %s (read-ahead %s, WebDAV connections %d)\n",
+                smb_share_is_smb(s) ? "smb" : s->proto, s->host, s->share, read_ahead ? "on" : "off", dav_conns);
+    else
+        fprintf(stderr, "[smb] copy to %s %s %s\n", smb_share_is_smb(s) ? "smb" : s->proto, s->host, s->share);
     relay_noted(fd, ask(fd, &req, SMB_QUICK_MS, 1), down ? skey : lkey, down ? lkey : skey, "", label);
     leave();
 done:

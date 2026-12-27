@@ -1,6 +1,6 @@
 /* See davfs.h.
  *
- * Connections: up to DAV_CONNS keep-alive connections per opened server, each with its own response
+ * Connections: up to max_conns keep-alive connections per opened server, each with its own response
  * reader (http1.h). A request takes one, sends, reads the answer's head; the caller reads the body
  * and gives the connection back (or drops it when the body was not read to its end or the server
  * said Connection: close). A connection the server closed while it sat idle is found out by the next
@@ -9,7 +9,8 @@
  * Reads are GETs of exactly the asked range. A server that ignores Range answers 200 with the whole
  * file: taken at offset 0 only, and that response is then parked on its connection for the handle,
  * so the next read from where it stopped goes on with it (a copy reads front to back). Windowed
- * reads (read_window) are the same ranged GETs run by up to DAV_CONNS worker threads at once.
+ * reads (read_window) are the same ranged GETs run by up to max_conns worker threads at once
+ * (configured per connection from the supported download concurrency values, default 4).
  *
  * Writes: one PUT per file, its body sent with chunked transfer coding as the copy writes it, on a
  * connection the handle keeps until close. Under Digest the PUT asks for 100-continue first, so a
@@ -34,7 +35,8 @@
 #include "nio.h"
 #include "smbd_log.h"
 
-#define DAV_CONNS 4
+#define DAV_CONNS DAVFS_CONNS_DEFAULT
+#define DAV_MAX_CONNS DAVFS_MAX_CONNS
 #define DAV_CHUNK (4u * 1024u * 1024u)
 #define DAV_WIN_BLOCK (4u * 1024u * 1024u)
 #define DAV_WIN_QUEUE 16
@@ -76,7 +78,8 @@ typedef struct {
     char root[SMBP_PATH_MAX];          /* "/" + base, no trailing slash; "" = the server's "/" */
     pthread_mutex_t mu;
     pthread_cond_t cv; /* a connection came back */
-    dconn_t conns[DAV_CONNS];
+    int max_conns; /* concurrent connections/workers, 4..16 from the supported whitelist */
+    dconn_t conns[DAV_MAX_CONNS];
     http_auth_t auth;
     /* windowed reads */
     pthread_cond_t wcv;    /* a job queued (workers) */
@@ -85,7 +88,7 @@ typedef struct {
     unsigned qhead, qlen;
     unsigned active; /* queued or running, not done */
     unsigned unseen; /* done since the last read_wait */
-    pthread_t workers[DAV_CONNS];
+    pthread_t workers[DAV_MAX_CONNS];
     unsigned nworkers;
     int stop;
     int no_expect; /* the server did not answer Expect: 100-continue: PUTs no longer ask */
@@ -164,15 +167,15 @@ static int take(dav_t *d, dconn_t **out, int fresh, const dav_origin_t *origin, 
         }
         /* an idle, connected, unparked one */
         if (!fresh)
-            for (i = 0; i < DAV_CONNS && !k; i++)
+            for (i = 0; i < d->max_conns && !k; i++)
                 if (!d->conns[i].busy && d->conns[i].io && !d->conns[i].parked && d->conns[i].has_origin &&
                     dav_origin_same(&d->conns[i].origin, origin))
                     k = &d->conns[i];
         /* an empty slot */
-        for (i = 0; i < DAV_CONNS && !k; i++)
+        for (i = 0; i < d->max_conns && !k; i++)
             if (!d->conns[i].busy && !d->conns[i].io) k = &d->conns[i];
         /* an idle one whose parked answer (or connection) is given up */
-        for (i = 0; i < DAV_CONNS && !k; i++)
+        for (i = 0; i < d->max_conns && !k; i++)
             if (!d->conns[i].busy) k = &d->conns[i];
         if (k) break;
         {
@@ -894,7 +897,7 @@ static long long d_pread(xfs_t *fs, void *fh, void *buf, size_t n, uint64_t off)
     if (n == 0) return 0;
     /* a parked whole-file answer for this handle, sitting at off */
     pthread_mutex_lock(&d->mu);
-    for (i = 0; i < DAV_CONNS; i++) {
+    for (i = 0; i < d->max_conns; i++) {
         dconn_t *c = &d->conns[i];
         if (!c->busy && c->parked && c->owner == f && c->at == off && c->io && !c->dead) {
             k = c;
@@ -996,7 +999,7 @@ static long long d_pread(xfs_t *fs, void *fh, void *buf, size_t n, uint64_t off)
 static void unpark(dav_t *d, dfile_t *f) {
     int i;
     pthread_mutex_lock(&d->mu);
-    for (i = 0; i < DAV_CONNS; i++)
+    for (i = 0; i < d->max_conns; i++)
         if (d->conns[i].parked && d->conns[i].owner == f) {
             if (d->conns[i].busy) d->conns[i].dead = 1;
             else conn_drop_locked(&d->conns[i]);
@@ -1043,7 +1046,7 @@ static int d_read_start(xfs_t *fs, void *fh, xread_t *r) {
     dav_t *d = fs->impl;
     int rc = 0;
     pthread_mutex_lock(&d->mu);
-    if (d->active >= DAV_CONNS) {
+    if (d->active >= (unsigned)d->max_conns) {
         rc = d->active ? 1 : XE_BUSY;
     } else {
         /* a worker per read in flight, made as they are first needed */
@@ -1257,7 +1260,7 @@ static int d_close(xfs_t *fs, void *fh) {
 static void drop_all(dav_t *d) {
     int i;
     pthread_mutex_lock(&d->mu);
-    for (i = 0; i < DAV_CONNS; i++) {
+    for (i = 0; i < DAV_MAX_CONNS; i++) {
         if (d->conns[i].busy) d->conns[i].dead = 1;
         else conn_drop_locked(&d->conns[i]);
     }
@@ -1289,7 +1292,7 @@ static void dav_free(dav_t *d) {
     pthread_cond_broadcast(&d->wcv);
     pthread_mutex_unlock(&d->mu);
     for (i = 0; i < d->nworkers; i++) pthread_join(d->workers[i], NULL);
-    for (i = 0; i < DAV_CONNS; i++) {
+    for (i = 0; i < DAV_MAX_CONNS; i++) {
         if (d->conns[i].io) nio_close(d->conns[i].io);
         free(d->conns[i].rd);
     }
@@ -1320,6 +1323,8 @@ int davfs_open(xfs_t *fs, const rconn_t *c, char *detail, size_t detail_cap, rfs
     d = calloc(1, sizeof *d);
     if (!d) return XE_NOMEM;
     d->c = *c;
+    /* Direct callers get the default for zero or any unsupported value. */
+    d->max_conns = davfs_conns_effective(c->dav_conns);
     memcpy(d->c.user_agent, ua, sizeof ua);
     d->https = c->proto == RP_WEBDAVS;
     defport = d->https ? 443 : 80;

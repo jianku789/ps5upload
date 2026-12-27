@@ -615,6 +615,7 @@ static void op_copy(const char *r, size_t n, sj_buf_t *b, int remove) {
     rconn_t c;
     char dir[8], src[SMBP_PATH_MAX], dst[SMBP_PATH_MAX], id[33];
     int rc, overwrite = 0, read_ahead = 0;
+    uint64_t dav_conns = DAVFS_CONNS_DEFAULT;
     job_kind_t kind;
     if ((rc = conn_from(r, n, &c, 1)) != 0) goto bad;
     if (remove) {
@@ -637,6 +638,12 @@ static void op_copy(const char *r, size_t n, sj_buf_t *b, int remove) {
         /* Minion's "Faster copy from network shares" (#1017); absent (turned off, or an older
          * helper) is off. */
         if (sj_bool(r, n, "read_ahead", &read_ahead) < 0) {
+            rc = XE_BAD_REQUEST;
+            goto bad;
+        }
+        /* Optional JSON integer; an absent key (older helper) is the default. */
+        rc = sj_u64(r, n, "dav_conns", &dav_conns);
+        if (rc < 0 || (rc == 1 && !davfs_conns_valid(dav_conns))) {
             rc = XE_BAD_REQUEST;
             goto bad;
         }
@@ -664,6 +671,7 @@ static void op_copy(const char *r, size_t n, sj_buf_t *b, int remove) {
             goto bad;
         }
     }
+    c.dav_conns = (int)dav_conns;
     rc = jobs_start(kind, &c, src, dst, overwrite, read_ahead, id);
     rconn_clear(&c);
     if (rc != 0) {

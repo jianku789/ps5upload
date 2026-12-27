@@ -24,10 +24,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without the tag's leading v, e.g. 14.0.10-alist.2"
+        description: "Release version without the tag's leading v, e.g. 14.0.10-alist.3"
         required: true
         type: string
-        default: "14.0.10-alist.2"
+        default: "14.0.10-alist.3"
       publish:
         description: "Also create/update the GitHub Release for v<version> after all builds pass"
         required: true
@@ -179,6 +179,29 @@ jobs:
             -o "$RUNNER_TEMP/user_agent_selftest" \
             payload/tests/user_agent_selftest.c payload/smb/smbd_json.c
           "$RUNNER_TEMP/user_agent_selftest"
+
+      - name: Test WebDAV download concurrency window (host)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -O2 -Wall -Wextra -Werror -pthread -Ipayload/smb -Ipayload/include \
+            -o "$RUNNER_TEMP/smbd_copy_selftest" \
+            payload/tests/smbd_copy_selftest.c payload/smb/smbd_copy.c \
+            payload/smb/smbd_path.c payload/smb/smbd_localfs.c
+          "$RUNNER_TEMP/smbd_copy_selftest"
+
+      - name: Test Minion WebDAV concurrency setting persistence (host)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -O2 -Wall -Wextra -Werror -DWEBUI_TILE_HOST_TEST \
+            -Ipayload/include -Ithird_party/ava1/c -Ithird_party/ava1/c/gen -Ipayload/gen \
+            -o "$RUNNER_TEMP/webui_settings_selftest" \
+            payload/tests/webui_settings_selftest.c payload/src/webui_settings.c \
+            payload/src/webui_tile.c payload/src/webui_codec.c \
+            third_party/ava1/c/gen/ava1_gen.c payload/gen/ava1_app_gen.c \
+            third_party/ava1/c/ava1_wire.c
+          "$RUNNER_TEMP/webui_settings_selftest"
 
       # The helper embeds the archive converter (payload/convert). Its pinned Docker
       # toolchain is built by make console-convert. Reuse engine-ci's main-branch cache

@@ -16,6 +16,20 @@
 
 #include "rfs.h"
 
+#define DAVFS_CONNS_DEFAULT 4
+#define DAVFS_MAX_CONNS 16
+
+/* Supported concurrent WebDAV reads. Shared by request validation, davfs and its host test. */
+static inline int davfs_conns_valid(uint64_t n) {
+    return n == 4 || n == 6 || n == 8 || n == 12 || n == 14 || n == 16;
+}
+
+/* Normalize a stored/requested count for the session. Zero, negative and unsupported values keep
+ * the default; the CLI/daemon/WebUI reject those values before they reach here. */
+static inline int davfs_conns_effective(int n) {
+    return n > 0 && davfs_conns_valid((uint64_t)n) ? n : DAVFS_CONNS_DEFAULT;
+}
+
 int davfs_open(xfs_t *fs, const rconn_t *c, char *detail, size_t detail_cap, rfs_cert_t *cert);
 void davfs_close(xfs_t *fs);
 const char *davfs_info(xfs_t *fs, char *buf, size_t cap);

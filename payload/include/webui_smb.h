@@ -44,6 +44,10 @@ void webui_smb_copy(const char *b, size_t n, uint8_t *out, int fd);
  * after this asks the daemon to read ahead, several reads at once (smb/smbd_copy.h); off, one at a time. */
 void webui_smb_set_read_ahead(int on);
 int webui_smb_read_ahead(void);
+/* Concurrent ranged GETs for WebDAV downloads: 4, 6, 8, 12, 14 or 16, default 4. The getter
+ * normalizes an unsupported value to the default; each new copy snapshots it into its request. */
+void webui_smb_set_webdav_conns(int n);
+int webui_smb_webdav_conns(void);
 void webui_smb_delete(const char *b, size_t n, uint8_t *out, int fd);
 void webui_smb_rename(const char *b, size_t n, uint8_t *out, int fd);
 void webui_smb_job(const char *b, size_t n, uint8_t *out, int fd);
