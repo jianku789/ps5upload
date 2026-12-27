@@ -184,7 +184,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cc -O2 -Wall -Wextra -Werror -pthread -Ipayload/smb -Ipayload/include \
+          clang -O2 -Wall -Wextra -Werror -pthread -Ipayload/smb -Ipayload/include \
             -o "$RUNNER_TEMP/smbd_copy_selftest" \
             payload/tests/smbd_copy_selftest.c payload/smb/smbd_copy.c \
             payload/smb/smbd_path.c payload/smb/smbd_localfs.c
