@@ -194,7 +194,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cc -O2 -Wall -Wextra -Werror -DWEBUI_TILE_HOST_TEST \
+          clang -O2 -Wall -Wextra -Werror -DWEBUI_TILE_HOST_TEST \
             -Ipayload/include -Ithird_party/ava1/c -Ithird_party/ava1/c/gen -Ipayload/gen \
             -o "$RUNNER_TEMP/webui_settings_selftest" \
             payload/tests/webui_settings_selftest.c payload/src/webui_settings.c \
