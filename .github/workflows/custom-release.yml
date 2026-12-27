@@ -24,10 +24,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without the tag's leading v, e.g. 14.0.10-alist.1"
+        description: "Release version without the tag's leading v, e.g. 14.0.10-alist.2"
         required: true
         type: string
-        default: "14.0.10-alist.1"
+        default: "14.0.10-alist.2"
       publish:
         description: "Also create/update the GitHub Release for v<version> after all builds pass"
         required: true
@@ -170,6 +170,15 @@ jobs:
           cc -O2 -Wall -Wextra -Werror -Ipayload/smb \
             -o "$RUNNER_TEMP/dav_url_selftest" payload/tests/dav_url_selftest.c payload/smb/dav_url.c
           "$RUNNER_TEMP/dav_url_selftest"
+
+      - name: Test helper WebDAV User-Agent validation and inheritance (host)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -O2 -Wall -Wextra -Werror -Ipayload/smb -Ipayload/include \
+            -o "$RUNNER_TEMP/user_agent_selftest" \
+            payload/tests/user_agent_selftest.c payload/smb/smbd_json.c
+          "$RUNNER_TEMP/user_agent_selftest"
 
       # The helper embeds the archive converter (payload/convert). Its pinned Docker
       # toolchain is built by make console-convert. Reuse engine-ci's main-branch cache

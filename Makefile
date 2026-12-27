@@ -1277,6 +1277,11 @@ test-payload: payload
 		-I$(PAYLOAD_DIR)/smb -o $(SELFTEST_DIR)/ps5upload-dav-url-selftest \
 		$(PAYLOAD_DIR)/tests/dav_url_selftest.c $(PAYLOAD_DIR)/smb/dav_url.c
 	@$(RUN_LIMITED) $(SELFTEST_DIR)/ps5upload-dav-url-selftest
+	@echo "Running WebDAV connection-level User-Agent policy self-test (host build)..."
+	@$(SELFTEST_CC) -O2 -Wall -Wextra -Werror -I$(PAYLOAD_DIR)/smb -I$(PAYLOAD_DIR)/include \
+		-o $(SELFTEST_DIR)/ps5upload-user-agent-selftest $(PAYLOAD_DIR)/tests/user_agent_selftest.c \
+		$(PAYLOAD_DIR)/smb/smbd_json.c
+	@$(RUN_LIMITED) $(SELFTEST_DIR)/ps5upload-user-agent-selftest
 	@echo "Running WebDAV listing (PROPFIND XML) self-test and fuzz loop (host build, ASan + UBSan)..."
 	@$(SELFTEST_CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -w -I$(PAYLOAD_DIR)/third_party/yxml \
 		-c -o $(SELFTEST_DIR)/yxml-asan.o $(PAYLOAD_DIR)/third_party/yxml/yxml.c

@@ -57,6 +57,7 @@
 #include "smbd_log.h"
 #include "smbd_path.h"
 #include "smbd_proto.h"
+#include "smbd_user_agent.h"
 #include "smbd_partsfs.h"
 #include "smbd_serve.h"
 #include "pkg_info.h"
@@ -225,6 +226,11 @@ static int conn_from(const char *r, size_t n, rconn_t *c, int need_share) {
     if (sj_str(r, n, "user", c->user, sizeof c->user) < 0) return XE_BAD_REQUEST;
     if (sj_str(r, n, "password", c->password, sizeof c->password) < 0) return XE_BAD_REQUEST;
     if (sj_str(r, n, "domain", c->domain, sizeof c->domain) < 0) return XE_BAD_REQUEST;
+    /* Request-local WebDAV header value; the same bad_request semantics as every other field.
+     * Other protocols ignore it. It never enters a cache or job key (rfs_open uses d->c). */
+    if (smbd_user_agent_proto(rfs_proto_name(c->proto)) &&
+        smbd_user_agent_from_json(r, n, "user_agent", c->user_agent, sizeof c->user_agent) < 0)
+        return XE_BAD_REQUEST;
     c->timeout_s = INTERACTIVE_TIMEOUT_S;
     return 0;
 }

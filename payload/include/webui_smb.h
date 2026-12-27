@@ -5,9 +5,13 @@
  *   /api/smb/shares                        -> {"shares":[share...]}   (no password, ever: has_password)
  *   /api/smb/discover {server,user,password,domain}
  *                                          -> {"host","port","share","path","shares":[{"name","remark"}]}
- *   /api/smb/save {id?,name,server,share,user,password?,domain,start_path}
+ *   /api/smb/save {id?,name,proto?,server,share,user,password?,domain,start_path,base?,from_root?,
+ *                  host_key?,user_agent?,ssh_key?,drop_key?}
  *       signs in and opens start_path first; a missing "password" with an id keeps the saved one
  *                                          -> {"share":share,"dialect"}
+ *       WebDAV/WebDAVS only: user_agent is optional printable ASCII (max 256 bytes after space
+ *       trimming; empty uses "ps5upload"). On an edit, omitting it keeps the saved value only
+ *       while the connection remains WebDAV; explicit "" resets it. Other protocols ignore it.
  *   /api/smb/remove {id}                   -> {}
  *   /api/smb/list {path,offset,limit}      -> {"entries":[{"name","kind","size","mtime"}],"more","next"}
  *   /api/smb/stat {path,missing_ok}        -> {"kind","size","mtime"} | {"missing":true}
@@ -17,7 +21,9 @@
  *   /api/smb/delete {path}                 -> {"job"}  a file or folder tree on a share
  *   /api/smb/rename {from,to}              -> {}  inside one folder, never over something (a Replace's swap)
  *   /api/smb/job {job} | /api/smb/cancel {job} | /api/smb/jobs
- * share = {"id","name","host","port","share","user","domain","start_path","has_password","path"}.
+ * share = {"id","name","proto","host","port","share","user","domain","start_path","base","from_root",
+ *          "host_key","user_agent","has_password","has_key","path"}. user_agent is always a string
+ *          in replies ("" = default or not applicable) and never a secret.
  * Errors: {"error":token}; a server that refused the sign-in is 403 smb_auth (never 401: the page
  * reads 401 as "reload, the helper restarted"). */
 #ifndef PS5UPLOAD_WEBUI_SMB_H

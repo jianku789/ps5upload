@@ -155,6 +155,7 @@ static void conn_fields(sj_buf_t *b, const smb_share_t *s) {
         sj_kv_str(b, 1, "base", s->base);
         sj_fmt(b, ",\"from_root\":%s", s->from_root ? "true" : "false");
         sj_kv_str(b, 1, "host_key", s->host_key);
+        if (smbd_user_agent_emit(s->proto, s->user_agent)) sj_kv_str(b, 1, "user_agent", s->user_agent);
     }
     if (!strcmp(s->proto, "sftp") && s->ssh_key[0]) sj_kv_str(b, 1, "ssh_key", s->ssh_key);
 }
@@ -175,6 +176,7 @@ static void share_json(sj_buf_t *b, const smb_share_t *s) {
     sj_kv_str(b, 1, "base", s->base);
     sj_fmt(b, ",\"from_root\":%s", s->from_root ? "true" : "false");
     sj_kv_str(b, 1, "host_key", s->host_key); /* not a secret: what the user accepted */
+    sj_kv_str(b, 1, "user_agent", s->user_agent); /* "" = built-in default; ignored for other protocols */
     sj_fmt(b, ",\"has_password\":%s", s->password[0] ? "true" : "false");
     sj_fmt(b, ",\"has_key\":%s", s->ssh_key[0] ? "true" : "false"); /* the key itself never leaves */
     sj_kv_str(b, 1, "path", path);
@@ -388,6 +390,15 @@ static int save_core(const char *b, size_t n, sj_buf_t *res, char *tok, size_t t
         goto done;
     }
     if (smb_share_is_smb(s)) snprintf(s->proto, sizeof s->proto, "smb");
+    /* WebDAV-only, connection-local. An omitted field on an edit keeps the saved value while the
+     * resulting connection is WebDAV; explicit "" (or spaces) clears it back to the default. */
+    if (smbd_user_agent_proto(s->proto)) {
+        if (smbd_user_agent_for_edit(b, n, s->id[0] && smbd_user_agent_proto(old->proto), old->user_agent,
+                                     s->user_agent, sizeof s->user_agent) < 0) {
+            why = "bad_user_agent";
+            goto done;
+        }
+    }
     {
         int hk = sj_str(b, n, "host_key", s->host_key, sizeof s->host_key);
         if (hk < 0) {

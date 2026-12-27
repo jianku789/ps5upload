@@ -322,9 +322,12 @@ static int head_text(dav_t *d, const dav_origin_t *origin, int auth_allowed, cha
             return -1;
         }
     }
-    k = snprintf(buf, cap, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: ps5upload\r\nAccept-Encoding: identity\r\n%s%s%s%s",
-                 method, target, host, al ? "Authorization: " : "", al ? auth : "", al ? "\r\n" : "",
-                 extra ? extra : "");
+    {
+        const char *ua = smbd_user_agent_value(d->c.user_agent);
+        k = snprintf(buf, cap, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nAccept-Encoding: identity\r\n%s%s%s%s",
+                     method, target, host, ua, al ? "Authorization: " : "", al ? auth : "", al ? "\r\n" : "",
+                     extra ? extra : "");
+    }
     wipe_mem(auth, sizeof auth);
     if (k < 0 || (size_t)k >= cap) return -1;
     if (chunked) {
@@ -1306,13 +1309,18 @@ int davfs_open(xfs_t *fs, const rconn_t *c, char *detail, size_t detail_cap, rfs
     int rc;
     uint16_t defport;
     dav_item_t *it;
+    char ua[sizeof c->user_agent];
     if (detail_cap) detail[0] = '\0';
     if (cert) memset(cert, 0, sizeof *cert);
     memset(fs, 0, sizeof *fs);
     if (c->proto != RP_WEBDAV && c->proto != RP_WEBDAVS) return XE_BAD_REQUEST;
+    /* Defense in depth for direct callers: reject, never silently truncate or strip a bad value. */
+    if (smbd_user_agent_normalize_field(c->user_agent, ua, sizeof ua) != 0)
+        return XE_BAD_REQUEST;
     d = calloc(1, sizeof *d);
     if (!d) return XE_NOMEM;
     d->c = *c;
+    memcpy(d->c.user_agent, ua, sizeof ua);
     d->https = c->proto == RP_WEBDAVS;
     defport = d->https ? 443 : 80;
     if (!d->c.port) d->c.port = defport;
