@@ -49,6 +49,7 @@
 #include <unistd.h>
 
 #include "config.h"
+#include "davfs.h"
 #include "rfs.h"
 #include "smbd_fs.h"
 #include "smbd_jobs.h"
